@@ -4,6 +4,7 @@ const STORAGE_KEY = 'xq_royal_2p_save_v1';
 
 function validateBoardSchema(board) {
   if (!Array.isArray(board) || board.length !== 10) return false;
+  const generals = { red: 0, black: 0 };
   const validSides = new Set(['red', 'black']);
   const validTypes = new Set(['general', 'advisor', 'elephant', 'horse', 'rook', 'cannon', 'pawn']);
   for (let r = 0; r < 10; r++) {
@@ -15,9 +16,28 @@ function validateBoardSchema(board) {
       if (typeof cell !== 'object') return false;
       if (!validSides.has(cell.side) || !validTypes.has(cell.type)) return false;
       if (cell.col !== c || cell.row !== r) return false;
+      if (cell.type === 'general') generals[cell.side]++;
     }
   }
-  return true;
+  return generals.red === 1 && generals.black === 1;
+}
+
+const isPoint = (p) => Number.isInteger(p?.col) && Number.isInteger(p?.row)
+  && p.col >= 0 && p.col < 9 && p.row >= 0 && p.row < 10;
+const isMove = (m) => isPoint(m?.from) && isPoint(m?.to) && Boolean(m.piece);
+
+const sameBoard = (a, b) => a.every((row, r) => row.every((cell, c) =>
+  cell?.side === b[r][c]?.side && cell?.type === b[r][c]?.type));
+
+// Saves hold the move log but not undo snapshots, so rebuild them by replay.
+// Returns null when the log does not lead to the saved position.
+function replayHistory(moveLog, board, turn) {
+  const game = new XiangqiGame();
+  game.save = () => {};
+  for (const { from, to } of moveLog) {
+    if (!game.move(from.col, from.row, to.col, to.row).ok) return null;
+  }
+  return game.turn === turn && sameBoard(game.board, board) ? game.history : null;
 }
 
 
@@ -158,11 +178,12 @@ export class XiangqiGame {
       if (!validateBoardSchema(data.board)) return false;
       this.board = data.board;
       this.turn = data.turn === 'black' ? 'black' : 'red';
-      this.lastMove = data.lastMove || null;
-      this.lastCapture = data.lastCapture || null;
+      this.lastMove = isMove(data.lastMove) ? data.lastMove : null;
+      this.lastCapture = isPoint(data.lastCapture) ? data.lastCapture : null;
       this.captured = data.captured && Array.isArray(data.captured.red) && Array.isArray(data.captured.black)
         ? data.captured : { red: [], black: [] };
-      this.moveLog = Array.isArray(data.moveLog) ? data.moveLog : [];
+      this.moveLog = Array.isArray(data.moveLog) && data.moveLog.every(isMove) ? data.moveLog : [];
+      this.history = replayHistory(this.moveLog, this.board, this.turn) || [];
       this.status = ['playing', 'check', 'checkmate', 'stalemate_loss'].includes(data.status) ? data.status : 'playing';
       this.winner = data.winner === 'red' || data.winner === 'black' ? data.winner : null;
       this.selected = null;

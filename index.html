@@ -112,7 +112,8 @@
       }
 
       if (game.moveLog.length > 0) {
-        const recent = game.moveLog.slice(-6).map((m, i) => formatMoveEntry(m, game.moveLog.length - 6 + i));
+        const start = Math.max(0, game.moveLog.length - 6);
+        const recent = game.moveLog.slice(start).map((m, i) => formatMoveEntry(m, start + i));
         historyMount.textContent = `${t.history}: ${recent.join(' | ')}`;
       } else {
         historyMount.textContent = `${t.history}: ${t.saveNote}`;

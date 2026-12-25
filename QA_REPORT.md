@@ -71,3 +71,14 @@ Các mã dưới đây được đối chiếu byte-for-byte giữa bản dựng
 | Live GitHub Pages deployment | NOT DEPLOYED | Deployment requires the correct target repository and write/admin permissions; no target repository is verified |
 
 This follow-up adds deployment configuration and documentation only. Gameplay source files are unchanged from the Exec09 ZIP.
+
+
+## Exec10 verification
+| Gate | Result | Evidence |
+| :--- | :--- | :--- |
+| UNIT TEST | PASS | Node v22.24.0, `node --test tests/*.test.mjs`, 2 files pass, 0 fail |
+| BROWSER (Chromium over local HTTP) | PASS | 320x568, 390x844, 430x932, 1280x720: move, reload, undo, history text, no page errors; damaged save loads 32 pieces |
+| iPhone Safari (physical) | NOT TESTED | No device |
+| DEPLOYMENT | NOT TESTED | No target repository confirmed |
+
+Known gaps: repetition / perpetual-check rules are not implemented; pieces cannot be selected by keyboard.

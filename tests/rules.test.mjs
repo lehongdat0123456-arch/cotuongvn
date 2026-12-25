@@ -218,4 +218,48 @@ function makeMemoryStorage(initial = {}) {
   }
 }
 
+// 8. Undo survives reload; damaged saves are rejected or sanitized
+{
+  const prevStorage = globalThis.localStorage;
+  const mem = makeMemoryStorage();
+  globalThis.localStorage = mem;
+  const key = 'xq_royal_2p_save_v1';
+  try {
+    const g = new XiangqiGame();
+    assert.equal(g.move(1, 7, 4, 7).ok, true);
+    assert.equal(g.move(1, 2, 4, 2).ok, true);
+    assert.equal(g.move(4, 7, 4, 3).ok, true); // capture
+    const saved = mem.getItem(key);
+
+    const g2 = new XiangqiGame();
+    assert.equal(g2.load(), true);
+    assert.equal(mem.getItem(key), saved, 'Loading must not rewrite the save');
+    assert.equal(g2.undo(), true);
+    assert.equal(g2.turn, 'red');
+    assert.equal(g2.captured.black.length, 0);
+    assert.equal(g2.undo() && g2.undo(), true);
+    assert.deepEqual(g2.board, createInitialBoard());
+    assert.equal(g2.undo(), false);
+
+    // Log that does not match the board: keep the position, offer no undo
+    const mismatch = JSON.parse(saved);
+    mismatch.moveLog.pop();
+    mem.setItem(key, JSON.stringify(mismatch));
+    assert.equal(g2.load(), true);
+    assert.equal(g2.undo(), false);
+
+    // Malformed log entries
+    mem.setItem(key, JSON.stringify({ ...JSON.parse(saved), moveLog: [null], lastMove: {} }));
+    assert.equal(g2.load(), true);
+    assert.deepEqual(g2.moveLog, []);
+    assert.equal(g2.lastMove, null);
+
+    // Missing generals
+    mem.setItem(key, JSON.stringify({ board: emptyBoard() }));
+    assert.equal(g2.load(), false);
+  } finally {
+    globalThis.localStorage = prevStorage;
+  }
+}
+
 console.log('EXEC09_RULES_TEST_SUITE_COMPLETE');

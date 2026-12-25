@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## Exec10 — Save/Load and History Fixes
+- History numbering no longer goes negative before the sixth move.
+- Undo works after a reload: snapshots are rebuilt by replaying the saved move log (save format unchanged).
+- Damaged saves (missing general, malformed move log or last move) no longer blank the board.
+
 ## Execution Order 09 — Pointer Lifecycle, CSS Sizing & Save Initialization
 
 - **Pointer input:** chuyển xử lý bàn cờ sang `src/ui/pointerInput.js`; chỉ nhận một primary pointer, kiểm tra `pointerId`, thử `setPointerCapture`, và theo dõi `pointerup`/`pointercancel` ở document capture phase để xử lý cả trường hợp thả ngoài bàn cờ hoặc capture thất bại.
