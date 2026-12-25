@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Xiangqi Royal Oriental — 2P Local</title>
+  <link rel="stylesheet" href="./src/ui/tokens.css">
+  <link rel="stylesheet" href="./src/ui/royal.css">
+</head>
+<body>
+  <div id="sprite-mount"></div>
+  <main class="xq-app" id="xq-app" data-lang="vi">
+    <header class="xq-topbar">
+      <div class="xq-brand" id="txt-title">NGỰ DỊCH TƯỢNG KỲ</div>
+      <div class="xq-turn-pill is-red" id="txt-turn">Lượt Đỏ</div>
+    </header>
+
+    <div class="xq-banner" id="xq-banner"></div>
+
+    <section class="xq-board-frame">
+      <div class="xq-board-wrap" id="xq-board-wrap">
+        <div id="board-mount"></div>
+        <div id="overlay-mount"></div>
+        <div class="xq-pieces-layer" id="pieces-mount"></div>
+        <div class="xq-hit-layer" id="hit-layer" aria-hidden="true"></div>
+      </div>
+    </section>
+
+    <div class="xq-drawer" id="history-mount"></div>
+
+    <nav class="xq-dock">
+      <button type="button" class="xq-btn" id="btn-undo">Hoàn tác</button>
+      <button type="button" class="xq-btn" id="btn-lang">VI / 中文</button>
+      <button type="button" class="xq-btn" id="btn-mode">Chế độ</button>
+      <button type="button" class="xq-btn xq-btn--gold" id="btn-restart">Chơi lại</button>
+    </nav>
+
+    <div class="xq-modal" id="modal-confirm">
+      <div class="xq-modal-card">
+        <div id="modal-text"></div>
+        <div class="xq-modal-actions">
+          <button type="button" class="xq-btn" id="modal-cancel">Hủy</button>
+          <button type="button" class="xq-btn xq-btn--gold" id="modal-ok">Xác nhận</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script type="module">
+    import { STRINGS } from './src/i18n/strings.js';
+    import { XiangqiGame } from './src/engine/gameState.js';
+    import { renderBoardSVG, renderOverlaySVG, renderPiecesHTML } from './src/render/boardRenderer.js';
+    import { attachBoardPointerInput } from './src/ui/pointerInput.js';
+
+    const app = document.getElementById('xq-app');
+    const spriteMount = document.getElementById('sprite-mount');
+    const boardMount = document.getElementById('board-mount');
+    const overlayMount = document.getElementById('overlay-mount');
+    const piecesMount = document.getElementById('pieces-mount');
+    const boardWrap = document.getElementById('xq-board-wrap');
+    const historyMount = document.getElementById('history-mount');
+    const banner = document.getElementById('xq-banner');
+    const turnPill = document.getElementById('txt-turn');
+    const modal = document.getElementById('modal-confirm');
+
+    let lang = 'vi';
+    const game = new XiangqiGame();
+    game.load();
+
+    // Load inline sprite once over HTTP; fallback safely if unavailable
+    try {
+      const res = await fetch('./assets/pieces.svg');
+      if (res.ok) spriteMount.innerHTML = await res.text();
+    } catch (_) {}
+
+    boardMount.innerHTML = renderBoardSVG();
+
+    function formatMoveEntry(entry, idx) {
+      const sideLabel = entry.piece.side === 'red' ? (lang === 'vi' ? 'Đỏ' : '紅') : (lang === 'vi' ? 'Đen' : '黑');
+      const cap = entry.captured ? ' ×' : '';
+      return `#${idx + 1} ${sideLabel} (${entry.from.col},${entry.from.row})→(${entry.to.col},${entry.to.row})${cap}`;
+    }
+
+    function render() {
+      const t = STRINGS[lang];
+      app.dataset.lang = lang;
+      document.getElementById('txt-title').textContent = t.title;
+      document.getElementById('btn-undo').textContent = t.undo;
+      document.getElementById('btn-restart').textContent = t.restart;
+      document.getElementById('modal-cancel').textContent = t.cancel;
+      document.getElementById('modal-ok').textContent = t.confirm;
+
+      turnPill.textContent = game.turn === 'red' ? t.turnRed : t.turnBlack;
+      turnPill.className = `xq-turn-pill ${game.turn === 'red' ? 'is-red' : 'is-black'}`;
+
+      overlayMount.innerHTML = renderOverlaySVG(game);
+      piecesMount.innerHTML = renderPiecesHTML(game);
+
+      banner.className = 'xq-banner';
+      if (game.status === 'check') {
+        banner.textContent = t.checkAlert;
+        banner.classList.add('is-visible');
+      } else if (game.status === 'checkmate') {
+        banner.textContent = game.winner === 'red' ? t.checkmateRed : t.checkmateBlack;
+        banner.classList.add('is-visible');
+      } else if (game.status === 'stalemate_loss') {
+        banner.textContent = game.winner === 'red' ? t.stalemateRed : t.stalemateBlack;
+        banner.classList.add('is-visible');
+      } else if (game.status === 'draw') {
+        banner.textContent = t.drawAlert;
+        banner.classList.add('is-visible');
+      }
+
+      if (game.moveLog.length > 0) {
+        const recent = game.moveLog.slice(-6).map((m, i) => formatMoveEntry(m, game.moveLog.length - 6 + i));
+        historyMount.textContent = `${t.history}: ${recent.join(' | ')}`;
+      } else {
+        historyMount.textContent = `${t.history}: ${t.saveNote}`;
+      }
+    }
+
+    // Pointer input is centralized; document-level completion handles releases outside the board.
+    attachBoardPointerInput(boardWrap, document, window, ({ col, row }) => {
+      game.selectAt(col, row);
+      render();
+    });
+
+    document.getElementById('btn-undo').addEventListener('click', () => { game.undo(); render(); });
+    document.getElementById('btn-lang').addEventListener('click', () => { lang = lang === 'vi' ? 'zh' : 'vi'; render(); });
+    document.getElementById('btn-mode').addEventListener('click', () => {
+      const t = STRINGS[lang];
+      alert(`${t.mode2p}\n${t.modeAi}\n${t.modeOnline}`);
+    });
+    document.getElementById('btn-restart').addEventListener('click', () => {
+      document.getElementById('modal-text').textContent = STRINGS[lang].confirmRestart;
+      modal.classList.add('is-open');
+    });
+    document.getElementById('modal-cancel').addEventListener('click', () => modal.classList.remove('is-open'));
+    document.getElementById('modal-ok').addEventListener('click', () => {
+      modal.classList.remove('is-open');
+      game.reset();
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>

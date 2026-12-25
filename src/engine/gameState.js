@@ -1,0 +1,175 @@
+import { createInitialBoard, cloneBoard, getLegalMoves, isInCheck, hasAnyLegalMove } from './rules.js';
+
+const STORAGE_KEY = 'xq_royal_2p_save_v1';
+
+function validateBoardSchema(board) {
+  if (!Array.isArray(board) || board.length !== 10) return false;
+  const validSides = new Set(['red', 'black']);
+  const validTypes = new Set(['general', 'advisor', 'elephant', 'horse', 'rook', 'cannon', 'pawn']);
+  for (let r = 0; r < 10; r++) {
+    const row = board[r];
+    if (!Array.isArray(row) || row.length !== 9) return false;
+    for (let c = 0; c < 9; c++) {
+      const cell = row[c];
+      if (cell === null) continue;
+      if (typeof cell !== 'object') return false;
+      if (!validSides.has(cell.side) || !validTypes.has(cell.type)) return false;
+      if (cell.col !== c || cell.row !== r) return false;
+    }
+  }
+  return true;
+}
+
+
+export class XiangqiGame {
+  constructor() {
+    this.mode = 'local2p'; // Phase 1: 2-player local only; AI & online reserved as stubs
+    this.reset({ persist: false });
+  }
+
+  reset({ persist = true } = {}) {
+    this.board = createInitialBoard();
+    this.turn = 'red';
+    this.selected = null;
+    this.legalMoves = [];
+    this.lastMove = null;
+    this.history = [];
+    this.moveLog = [];
+    this.status = 'playing'; // playing | check | checkmate | stalemate_loss
+    this.winner = null;
+    this.captured = { red: [], black: [] };
+    this.lastCapture = null;
+    if (persist) this.save();
+  }
+
+  selectAt(col, row) {
+    if (this.status === 'checkmate' || this.status === 'stalemate_loss') return { ok: false };
+    const cell = this.board[row]?.[col];
+
+    if (this.selected) {
+      const legal = this.legalMoves.find((m) => m.col === col && m.row === row);
+      if (legal) {
+        return this.move(this.selected.col, this.selected.row, col, row);
+      }
+    }
+
+    if (cell && cell.side === this.turn) {
+      this.selected = { col, row };
+      this.legalMoves = getLegalMoves(this.board, cell);
+      return { ok: true, action: 'select', moves: this.legalMoves };
+    }
+
+    this.selected = null;
+    this.legalMoves = [];
+    return { ok: false, action: 'deselect' };
+  }
+
+  move(fromCol, fromRow, toCol, toRow) {
+    if (this.status === 'checkmate' || this.status === 'stalemate_loss') return { ok: false };
+    const piece = this.board[fromRow]?.[fromCol];
+    if (!piece || piece.side !== this.turn) return { ok: false };
+    const legal = getLegalMoves(this.board, piece).find((m) => m.col === toCol && m.row === toRow);
+    if (!legal) return { ok: false };
+
+    const snapshot = {
+      board: cloneBoard(this.board),
+      turn: this.turn,
+      lastMove: this.lastMove ? { ...this.lastMove } : null,
+      lastCapture: this.lastCapture ? { ...this.lastCapture } : null,
+      captured: { red: [...this.captured.red], black: [...this.captured.black] },
+      moveLog: [...this.moveLog],
+      status: this.status,
+      winner: this.winner,
+    };
+    this.history.push(snapshot);
+
+    const target = this.board[toRow][toCol];
+    if (target) {
+      this.captured[target.side].push(target);
+      this.lastCapture = { ...target, col: toCol, row: toRow };
+    } else {
+      this.lastCapture = null;
+    }
+
+    const movedPiece = { ...piece, col: toCol, row: toRow };
+    this.board[fromRow][fromCol] = null;
+    this.board[toRow][toCol] = movedPiece;
+    this.lastMove = { from: { col: fromCol, row: fromRow }, to: { col: toCol, row: toRow }, piece: movedPiece };
+    this.moveLog.push({ from: { col: fromCol, row: fromRow }, to: { col: toCol, row: toRow }, piece: movedPiece, captured: target || null });
+    this.selected = null;
+    this.legalMoves = [];
+
+    const nextTurn = this.turn === 'red' ? 'black' : 'red';
+    const nextInCheck = isInCheck(this.board, nextTurn);
+    const nextHasMoves = hasAnyLegalMove(this.board, nextTurn);
+
+    if (!nextHasMoves) {
+      this.winner = this.turn;
+      this.status = nextInCheck ? 'checkmate' : 'stalemate_loss';
+    } else {
+      this.status = nextInCheck ? 'check' : 'playing';
+      this.winner = null;
+    }
+
+    this.turn = nextTurn;
+    this.save();
+    return { ok: true, action: 'move', captured: target, status: this.status, winner: this.winner };
+  }
+
+  undo() {
+    const prev = this.history.pop();
+    if (!prev) return false;
+    this.board = prev.board;
+    this.turn = prev.turn;
+    this.lastMove = prev.lastMove;
+    this.lastCapture = prev.lastCapture;
+    this.captured = prev.captured;
+    this.moveLog = prev.moveLog;
+    this.status = prev.status;
+    this.winner = prev.winner;
+    this.selected = null;
+    this.legalMoves = [];
+    this.save();
+    return true;
+  }
+
+  save() {
+    try {
+      if (typeof localStorage === 'undefined') return;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        board: this.board,
+        turn: this.turn,
+        lastMove: this.lastMove,
+        lastCapture: this.lastCapture,
+        captured: this.captured,
+        moveLog: this.moveLog,
+        status: this.status,
+        winner: this.winner,
+      }));
+    } catch (_) {}
+  }
+
+  load() {
+    try {
+      if (typeof localStorage === 'undefined') return false;
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return false;
+      const data = JSON.parse(raw);
+      if (!validateBoardSchema(data.board)) return false;
+      this.board = data.board;
+      this.turn = data.turn === 'black' ? 'black' : 'red';
+      this.lastMove = data.lastMove || null;
+      this.lastCapture = data.lastCapture || null;
+      this.captured = data.captured && Array.isArray(data.captured.red) && Array.isArray(data.captured.black)
+        ? data.captured : { red: [], black: [] };
+      this.moveLog = Array.isArray(data.moveLog) ? data.moveLog : [];
+      this.status = ['playing', 'check', 'checkmate', 'stalemate_loss'].includes(data.status) ? data.status : 'playing';
+      this.winner = data.winner === 'red' || data.winner === 'black' ? data.winner : null;
+      this.selected = null;
+      this.legalMoves = [];
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+}
