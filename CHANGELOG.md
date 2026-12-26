@@ -3,6 +3,8 @@
 ## Exec10 — Save/Load and History Fixes
 - History numbering no longer goes negative before the sixth move.
 - Undo works after a reload: snapshots are rebuilt by replaying the saved move log (save format unchanged).
+- Short landscape phones show the whole board with controls beside it.
+- "Mode" uses the in-page dialog instead of `alert()`.
 - Damaged saves (missing general, malformed move log or last move) no longer blank the board.
 
 ## Execution Order 09 — Pointer Lifecycle, CSS Sizing & Save Initialization

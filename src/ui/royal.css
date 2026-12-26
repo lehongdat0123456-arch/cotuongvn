@@ -99,3 +99,20 @@ body { min-height: 100dvh; display: grid; place-items: center; }
   border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px;
 }
 .xq-modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
+
+/* Short landscape phones: board on the left at full height, controls on the right. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .xq-app {
+    --xq-board-fit: calc((100dvh - 36px) * 366 / 406.5);
+    width: min(100vw, calc(var(--xq-board-fit) + 320px)); min-height: 100dvh;
+    display: grid; grid-template-columns: var(--xq-board-fit) minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr auto; column-gap: 12px; row-gap: 8px;
+  }
+  .xq-board-frame { grid-column: 1; grid-row: 1 / -1; align-self: center; }
+  .xq-topbar { grid-column: 2; grid-row: 1; }
+  .xq-banner { grid-column: 2; grid-row: 2; }
+  .xq-drawer { grid-column: 2; grid-row: 3; align-self: start; }
+  .xq-dock { grid-column: 2; grid-row: 4; grid-template-columns: repeat(2, 1fr); }
+}
+
+#modal-text { white-space: pre-line; }

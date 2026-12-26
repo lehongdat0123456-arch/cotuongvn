@@ -120,6 +120,15 @@
       }
     }
 
+    // In-page dialog: native alert() is blocked in embedded previews.
+    let modalAction = null;
+    function openModal(text, action) {
+      modalAction = action;
+      document.getElementById('modal-text').textContent = text;
+      document.getElementById('modal-cancel').hidden = !action;
+      modal.classList.add('is-open');
+    }
+
     // Pointer input is centralized; document-level completion handles releases outside the board.
     attachBoardPointerInput(boardWrap, document, window, ({ col, row }) => {
       game.selectAt(col, row);
@@ -130,17 +139,15 @@
     document.getElementById('btn-lang').addEventListener('click', () => { lang = lang === 'vi' ? 'zh' : 'vi'; render(); });
     document.getElementById('btn-mode').addEventListener('click', () => {
       const t = STRINGS[lang];
-      alert(`${t.mode2p}\n${t.modeAi}\n${t.modeOnline}`);
+      openModal([t.mode2p, t.modeAi, t.modeOnline].join('\n'), null);
     });
     document.getElementById('btn-restart').addEventListener('click', () => {
-      document.getElementById('modal-text').textContent = STRINGS[lang].confirmRestart;
-      modal.classList.add('is-open');
+      openModal(STRINGS[lang].confirmRestart, () => { game.reset(); render(); });
     });
     document.getElementById('modal-cancel').addEventListener('click', () => modal.classList.remove('is-open'));
     document.getElementById('modal-ok').addEventListener('click', () => {
       modal.classList.remove('is-open');
-      game.reset();
-      render();
+      modalAction?.();
     });
 
     render();
