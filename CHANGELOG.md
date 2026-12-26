@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## Exec11 — Royal Oriental 3D interface
+- Three.js 0.160.0 board, pieces and score panel matched to the supplied 9:16 reference; 3D (53.5°) and 2D views.
+- Background plate and board ornaments derived from the reference image; LXGW WenKai glyph subset (OFL).
+- Draw agreement, resignation, per-side elapsed clocks, standard move notation.
+- White/Green side names; default language is Chinese, Vietnamese via Settings.
+
 ## Exec10 — Save/Load and History Fixes
 - History numbering no longer goes negative before the sixth move.
 - Undo works after a reload: snapshots are rebuilt by replaying the saved move log (save format unchanged).

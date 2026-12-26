@@ -29,6 +29,13 @@ const isMove = (m) => isPoint(m?.from) && isPoint(m?.to) && Boolean(m.piece);
 const sameBoard = (a, b) => a.every((row, r) => row.every((cell, c) =>
   cell?.side === b[r][c]?.side && cell?.type === b[r][c]?.type));
 
+function replayedStatus(moveLog) {
+  const game = new XiangqiGame();
+  game.save = () => {};
+  for (const { from, to } of moveLog) game.move(from.col, from.row, to.col, to.row);
+  return game.status;
+}
+
 // Saves hold the move log but not undo snapshots, so rebuild them by replay.
 // Returns null when the log does not lead to the saved position.
 function replayHistory(moveLog, board, turn) {
@@ -40,6 +47,8 @@ function replayHistory(moveLog, board, turn) {
   return game.turn === turn && sameBoard(game.board, board) ? game.history : null;
 }
 
+
+const OVER = ['checkmate', 'stalemate_loss', 'draw', 'resigned'];
 
 export class XiangqiGame {
   constructor() {
@@ -63,7 +72,7 @@ export class XiangqiGame {
   }
 
   selectAt(col, row) {
-    if (this.status === 'checkmate' || this.status === 'stalemate_loss') return { ok: false };
+    if (this.isOver()) return { ok: false };
     const cell = this.board[row]?.[col];
 
     if (this.selected) {
@@ -85,23 +94,13 @@ export class XiangqiGame {
   }
 
   move(fromCol, fromRow, toCol, toRow) {
-    if (this.status === 'checkmate' || this.status === 'stalemate_loss') return { ok: false };
+    if (this.isOver()) return { ok: false };
     const piece = this.board[fromRow]?.[fromCol];
     if (!piece || piece.side !== this.turn) return { ok: false };
     const legal = getLegalMoves(this.board, piece).find((m) => m.col === toCol && m.row === toRow);
     if (!legal) return { ok: false };
 
-    const snapshot = {
-      board: cloneBoard(this.board),
-      turn: this.turn,
-      lastMove: this.lastMove ? { ...this.lastMove } : null,
-      lastCapture: this.lastCapture ? { ...this.lastCapture } : null,
-      captured: { red: [...this.captured.red], black: [...this.captured.black] },
-      moveLog: [...this.moveLog],
-      status: this.status,
-      winner: this.winner,
-    };
-    this.history.push(snapshot);
+    this.history.push(this.snapshot());
 
     const target = this.board[toRow][toCol];
     if (target) {
@@ -134,6 +133,44 @@ export class XiangqiGame {
     this.turn = nextTurn;
     this.save();
     return { ok: true, action: 'move', captured: target, status: this.status, winner: this.winner };
+  }
+
+  isOver() {
+    return OVER.includes(this.status);
+  }
+
+  snapshot() {
+    return {
+      board: cloneBoard(this.board),
+      turn: this.turn,
+      lastMove: this.lastMove ? { ...this.lastMove } : null,
+      lastCapture: this.lastCapture ? { ...this.lastCapture } : null,
+      captured: { red: [...this.captured.red], black: [...this.captured.black] },
+      moveLog: [...this.moveLog],
+      status: this.status,
+      winner: this.winner,
+    };
+  }
+
+  /** Both players agree to a draw. */
+  agreeDraw() {
+    return this.finish('draw', null);
+  }
+
+  /** The side to move resigns. */
+  resign() {
+    return this.finish('resigned', this.turn === 'red' ? 'black' : 'red');
+  }
+
+  finish(status, winner) {
+    if (this.isOver()) return false;
+    this.history.push(this.snapshot());
+    this.status = status;
+    this.winner = winner;
+    this.selected = null;
+    this.legalMoves = [];
+    this.save();
+    return true;
   }
 
   undo() {
@@ -184,8 +221,13 @@ export class XiangqiGame {
         ? data.captured : { red: [], black: [] };
       this.moveLog = Array.isArray(data.moveLog) && data.moveLog.every(isMove) ? data.moveLog : [];
       this.history = replayHistory(this.moveLog, this.board, this.turn) || [];
-      this.status = ['playing', 'check', 'checkmate', 'stalemate_loss'].includes(data.status) ? data.status : 'playing';
+      this.status = ['playing', 'check', ...OVER].includes(data.status) ? data.status : 'playing';
       this.winner = data.winner === 'red' || data.winner === 'black' ? data.winner : null;
+      // A draw or resignation is its own undo step, after the last move.
+      if (this.status === 'draw' || this.status === 'resigned') {
+        const before = replayedStatus(this.moveLog);
+        this.history.push({ ...this.snapshot(), status: before, winner: null });
+      }
       this.selected = null;
       this.legalMoves = [];
       return true;

@@ -30,7 +30,7 @@ export function mapClientPointToCell(clientX, clientY, rect) {
  * capture phase so the lifecycle still completes when pointer capture is unavailable
  * or the pointer is released outside the board.
  */
-export function attachBoardPointerInput(boardWrap, documentRef, windowRef, onCell) {
+export function attachBoardPointerInput(boardWrap, documentRef, windowRef, onCell, mapPoint = mapClientPointToCell) {
   if (!boardWrap || !documentRef || !windowRef || typeof onCell !== 'function') {
     throw new TypeError('attachBoardPointerInput requires a board, document, window, and onCell callback');
   }
@@ -64,7 +64,7 @@ export function attachBoardPointerInput(boardWrap, documentRef, windowRef, onCel
     activePointerId = null;
 
     const rect = boardWrap.getBoundingClientRect();
-    const cell = mapClientPointToCell(event.clientX, event.clientY, rect);
+    const cell = mapPoint(event.clientX, event.clientY, rect);
     if (cell) onCell(cell);
   };
 

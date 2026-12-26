@@ -262,4 +262,31 @@ function makeMemoryStorage(initial = {}) {
   }
 }
 
+// 9. Draw and resignation end the game, survive reload and can be undone
+{
+  const prevStorage = globalThis.localStorage;
+  globalThis.localStorage = makeMemoryStorage();
+  try {
+    for (const [action, status, winner] of [['agreeDraw', 'draw', null], ['resign', 'resigned', 'red']]) {
+      const g = new XiangqiGame();
+      g.reset();
+      g.move(1, 7, 4, 7);
+      assert.equal(g[action](), true);
+      assert.equal(g.status, status);
+      assert.equal(g.winner, winner);
+      assert.equal(g.move(1, 2, 4, 2).ok, false);
+      assert.equal(g[action](), false);
+      const g2 = new XiangqiGame();
+      assert.equal(g2.load(), true);
+      assert.equal(g2.status, status);
+      assert.equal(g2.undo(), true);
+      assert.equal(g2.status, 'playing');
+      assert.equal(g2.turn, 'black');
+      assert.equal(g2.moveLog.length, 1);
+    }
+  } finally {
+    globalThis.localStorage = prevStorage;
+  }
+}
+
 console.log('EXEC09_RULES_TEST_SUITE_COMPLETE');

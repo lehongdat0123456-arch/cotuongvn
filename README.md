@@ -24,7 +24,8 @@ node --test tests/*.test.mjs
 
 - `index.html`: giao diện và khởi tạo game.
 - `src/engine/`: trạng thái ván cờ và luật cờ tướng.
-- `src/render/`: dựng bàn cờ, lớp đánh dấu và quân cờ.
+- `src/render/`: cảnh Three.js (bàn cờ, quân, bảng gỗ).
+- `src/vendor/`: Three.js 0.160.0 (MIT). Phông `assets/royal/kai.woff2` trích từ LXGW WenKai (SIL OFL 1.1).
 - `src/ui/pointerInput.js`: tiếp nhận Pointer Events trên bàn cờ.
 - `src/ui/`: CSS giao diện và token màu/kích thước.
 - `src/i18n/`: chuỗi tiếng Việt và chữ Hán.

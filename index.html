@@ -8,36 +8,20 @@
   <link rel="stylesheet" href="./src/ui/royal.css">
 </head>
 <body>
-  <div id="sprite-mount"></div>
-  <main class="xq-app" id="xq-app" data-lang="vi">
-    <header class="xq-topbar">
-      <div class="xq-brand" id="txt-title">NGỰ DỊCH TƯỢNG KỲ</div>
-      <div class="xq-turn-pill is-red" id="txt-turn">Lượt Đỏ</div>
-    </header>
-
-    <div class="xq-banner" id="xq-banner"></div>
-
-    <section class="xq-board-frame">
-      <div class="xq-board-wrap" id="xq-board-wrap">
-        <div id="board-mount"></div>
-        <div id="overlay-mount"></div>
-        <div class="xq-pieces-layer" id="pieces-mount"></div>
-        <div class="xq-hit-layer" id="hit-layer" aria-hidden="true"></div>
-      </div>
-    </section>
-
-    <div class="xq-drawer" id="history-mount"></div>
-
-    <nav class="xq-dock">
-      <button type="button" class="xq-btn" id="btn-undo">Hoàn tác</button>
-      <button type="button" class="xq-btn" id="btn-lang">VI / 中文</button>
-      <button type="button" class="xq-btn" id="btn-mode">Chế độ</button>
-      <button type="button" class="xq-btn xq-btn--gold" id="btn-restart">Chơi lại</button>
-    </nav>
+  <main class="xq-app" id="xq-app" data-lang="zh">
+    <img class="xq-plate" id="plate" alt="">
+    <div class="xq-smoke" aria-hidden="true"><i></i><i></i></div>
+    <div class="xq-stage" id="xq-board-wrap">
+      <canvas id="scene" role="img" aria-label="Xiangqi board"></canvas>
+    </div>
+    <div id="zones"></div>
+    <div class="xq-banner" id="xq-banner" role="status"></div>
+    <p class="xq-sr" id="xq-live" aria-live="polite"></p>
 
     <div class="xq-modal" id="modal-confirm">
       <div class="xq-modal-card">
         <div id="modal-text"></div>
+        <div id="modal-choices"></div>
         <div class="xq-modal-actions">
           <button type="button" class="xq-btn" id="modal-cancel">Hủy</button>
           <button type="button" class="xq-btn xq-btn--gold" id="modal-ok">Xác nhận</button>
@@ -47,110 +31,245 @@
   </main>
 
   <script type="module">
+    import * as THREE from './src/vendor/three.module.min.js';
     import { STRINGS } from './src/i18n/strings.js';
     import { XiangqiGame } from './src/engine/gameState.js';
-    import { renderBoardSVG, renderOverlaySVG, renderPiecesHTML } from './src/render/boardRenderer.js';
+    import { moveList } from './src/engine/notation.js';
     import { attachBoardPointerInput } from './src/ui/pointerInput.js';
+    import { loadImage, palaceEnvironment } from './src/render/sceneKit.js';
+    import { createBoardScene } from './src/render/scene3d.js';
+    import { createPanelScene, zoneBox, PANEL_ZONES } from './src/render/panel3d.js';
 
-    const app = document.getElementById('xq-app');
-    const spriteMount = document.getElementById('sprite-mount');
-    const boardMount = document.getElementById('board-mount');
-    const overlayMount = document.getElementById('overlay-mount');
-    const piecesMount = document.getElementById('pieces-mount');
-    const boardWrap = document.getElementById('xq-board-wrap');
-    const historyMount = document.getElementById('history-mount');
-    const banner = document.getElementById('xq-banner');
-    const turnPill = document.getElementById('txt-turn');
-    const modal = document.getElementById('modal-confirm');
+    const ASSETS = { plate: './assets/royal/plate.jpg', atlas: './assets/royal/board-ref.jpg', font: './assets/royal/kai.woff2' };
+    const CLOCK_KEY = 'xq_royal_clock_v1';
+    const PREF_KEY = 'xq_royal_prefs_v1';
 
-    let lang = 'vi';
+    const $ = (id) => document.getElementById(id);
+    const stored = (key, fallback) => {
+      try { return { ...fallback, ...JSON.parse(localStorage.getItem(key)) }; } catch (_) { return fallback; }
+    };
+    const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch (_) {} };
+
+    const app = $('xq-app');
+    const stage = $('xq-board-wrap');
+    const banner = $('xq-banner');
+    const modal = $('modal-confirm');
+
+    const prefs = stored(PREF_KEY, { lang: 'zh', view: '3d' });
+    let lang = prefs.lang === 'vi' ? 'vi' : 'zh';
+    let view = prefs.view === '2d' ? '2d' : '3d';
+    const clock = stored(CLOCK_KEY, { red: 0, black: 0 });
     const game = new XiangqiGame();
     game.load();
 
-    // Load inline sprite once over HTTP; fallback safely if unavailable
+    // ---- in-page dialog (native alert() is blocked in embedded previews) ----
+    let modalAction = null;
+    function openModal(message, action, choices = []) {
+      const t = STRINGS[lang];
+      modalAction = action;
+      $('modal-text').textContent = message;
+      $('modal-choices').replaceChildren(...choices.map(([label, run]) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'xq-btn';
+        b.textContent = label;
+        b.addEventListener('click', () => { modal.classList.remove('is-open'); run(); });
+        return b;
+      }));
+      $('modal-cancel').textContent = t.cancel;
+      $('modal-cancel').hidden = !action;
+      $('modal-ok').textContent = action ? t.confirm : t.close;
+      modal.classList.add('is-open');
+    }
+    $('modal-cancel').addEventListener('click', () => modal.classList.remove('is-open'));
+    $('modal-ok').addEventListener('click', () => {
+      modal.classList.remove('is-open');
+      modalAction?.();
+    });
+
+    // ---- assets and scenes ----
+    $('plate').src = ASSETS.plate;
+    async function boot() {
+      try {
+        const face = new FontFace('XQKai', `url(${ASSETS.font})`);
+        document.fonts.add(await face.load());
+      } catch (_) {}
+      const atlas = await loadImage(ASSETS.atlas);
+      const canvasEl = $('scene');
+      const renderer = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: true, alpha: true });
+      renderer.autoClear = false;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      const environment = palaceEnvironment(renderer);
+      return { renderer, board: createBoardScene({ atlas, environment }), panel: createPanelScene({ environment }) };
+    }
+
+    let gl;
     try {
-      const res = await fetch('./assets/pieces.svg');
-      if (res.ok) spriteMount.innerHTML = await res.text();
-    } catch (_) {}
+      gl = await boot();
+    } catch (error) {
+      console.error(error);
+      openModal('Thiết bị này không hỗ trợ đồ họa 3D (WebGL).', null);
+      throw error;
+    }
+    const { renderer, board, panel } = gl;
 
-    boardMount.innerHTML = renderBoardSVG();
+    let frame = 0;
+    function draw(now = performance.now()) {
+      frame = 0;
+      const busy = board.step(now);
+      renderer.clear();
+      renderer.render(board.scene, board.camera); // layer B
+      renderer.clearDepth();
+      renderer.render(panel.scene, panel.camera); // layer C
+      app.dataset.busy = String(busy);
+      if (busy) invalidate();
+    }
+    function invalidate() {
+      if (!frame) frame = requestAnimationFrame(draw);
+    }
+    function resize() {
+      const { clientWidth: w, clientHeight: h } = stage;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.5));
+      renderer.setSize(w, h, false);
+      app.style.setProperty('--u', `${w / 756}px`);
+      invalidate();
+    }
 
-    function formatMoveEntry(entry, idx) {
-      const sideLabel = entry.piece.side === 'red' ? (lang === 'vi' ? 'Đỏ' : '紅') : (lang === 'vi' ? 'Đen' : '黑');
-      const cap = entry.captured ? ' ×' : '';
-      return `#${idx + 1} ${sideLabel} (${entry.from.col},${entry.from.row})→(${entry.to.col},${entry.to.row})${cap}`;
+    // ---- state to screen ----
+    const time = (ms) => `${String(Math.floor(ms / 60000)).padStart(2, '0')}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+
+    function statusText() {
+      const t = STRINGS[lang];
+      const red = game.winner === 'red';
+      if (game.status === 'check') return t.checkAlert;
+      if (game.status === 'checkmate') return red ? t.checkmateRed : t.checkmateBlack;
+      if (game.status === 'stalemate_loss') return red ? t.stalemateRed : t.stalemateBlack;
+      if (game.status === 'resigned') return red ? t.resignedRed : t.resignedBlack;
+      if (game.status === 'draw') return t.drawAlert;
+      return '';
+    }
+
+    function historyRows() {
+      const moves = moveList(game, lang);
+      const rows = [];
+      for (let i = 0; i < moves.length; i += 2) rows.push([i / 2 + 1, moves[i], moves[i + 1] || '']);
+      return rows;
+    }
+
+    function panelState() {
+      const t = STRINGS[lang];
+      return {
+        lang, view, turn: game.turn, over: game.isOver(),
+        redName: t.red, blackName: t.black, redTime: time(clock.red), blackTime: time(clock.black),
+        pill: game.turn === 'red' ? t.turnShortRed : t.turnShortBlack,
+        historyTitle: lang === 'zh' ? '棋譜' : t.history, noMoves: t.noMoves,
+        rows: historyRows().slice(-10),
+        undo: t.undoShort, draw: t.draw, resign: t.resign,
+      };
     }
 
     function render() {
       const t = STRINGS[lang];
       app.dataset.lang = lang;
-      document.getElementById('txt-title').textContent = t.title;
-      document.getElementById('btn-undo').textContent = t.undo;
-      document.getElementById('btn-restart').textContent = t.restart;
-      document.getElementById('modal-cancel').textContent = t.cancel;
-      document.getElementById('modal-ok').textContent = t.confirm;
-
-      turnPill.textContent = game.turn === 'red' ? t.turnRed : t.turnBlack;
-      turnPill.className = `xq-turn-pill ${game.turn === 'red' ? 'is-red' : 'is-black'}`;
-
-      overlayMount.innerHTML = renderOverlaySVG(game);
-      piecesMount.innerHTML = renderPiecesHTML(game);
-
-      banner.className = 'xq-banner';
-      if (game.status === 'check') {
-        banner.textContent = t.checkAlert;
-        banner.classList.add('is-visible');
-      } else if (game.status === 'checkmate') {
-        banner.textContent = game.winner === 'red' ? t.checkmateRed : t.checkmateBlack;
-        banner.classList.add('is-visible');
-      } else if (game.status === 'stalemate_loss') {
-        banner.textContent = game.winner === 'red' ? t.stalemateRed : t.stalemateBlack;
-        banner.classList.add('is-visible');
-      } else if (game.status === 'draw') {
-        banner.textContent = t.drawAlert;
-        banner.classList.add('is-visible');
-      }
-
-      if (game.moveLog.length > 0) {
-        const start = Math.max(0, game.moveLog.length - 6);
-        const recent = game.moveLog.slice(start).map((m, i) => formatMoveEntry(m, start + i));
-        historyMount.textContent = `${t.history}: ${recent.join(' | ')}`;
-      } else {
-        historyMount.textContent = `${t.history}: ${t.saveNote}`;
-      }
+      app.dataset.view = view;
+      app.dataset.turn = game.turn;
+      app.dataset.status = game.status;
+      board.setView(view);
+      board.sync(game);
+      panel.update(panelState());
+      const status = statusText();
+      banner.textContent = status;
+      banner.classList.toggle('is-visible', Boolean(status));
+      $('xq-live').textContent = status || (game.turn === 'red' ? t.turnRed : t.turnBlack);
+      for (const [name, label] of Object.entries(zoneLabels())) zones[name].setAttribute('aria-label', label);
+      invalidate();
     }
 
-    // In-page dialog: native alert() is blocked in embedded previews.
-    let modalAction = null;
-    function openModal(text, action) {
-      modalAction = action;
-      document.getElementById('modal-text').textContent = text;
-      document.getElementById('modal-cancel').hidden = !action;
-      modal.classList.add('is-open');
+    // ---- panel controls ----
+    function restart() {
+      openModal(STRINGS[lang].confirmRestart, () => {
+        game.reset();
+        clock.red = clock.black = 0;
+        store(CLOCK_KEY, clock);
+        render();
+      });
     }
+    const setPref = (next) => {
+      ({ lang = lang, view = view } = next);
+      store(PREF_KEY, { lang, view });
+      render();
+    };
+    const actions = {
+      history() {
+        const t = STRINGS[lang];
+        const lines = historyRows().map(([n, a, b]) => `${n}.  ${a}    ${b}`);
+        openModal(`${lang === 'zh' ? '棋譜' : t.history}\n\n${lines.join('\n') || t.noMoves}`, null);
+      },
+      view3d: () => setPref({ view: '3d' }),
+      view2d: () => setPref({ view: '2d' }),
+      undo: () => { game.undo(); render(); },
+      draw() {
+        if (!game.isOver()) openModal(STRINGS[lang].confirmDraw, () => { game.agreeDraw(); render(); });
+      },
+      resign() {
+        if (!game.isOver()) openModal(STRINGS[lang].confirmResign, () => { game.resign(); render(); });
+      },
+      settings() {
+        const t = STRINGS[lang];
+        openModal(t.settings, null, [
+          [t.language, () => setPref({ lang: lang === 'zh' ? 'vi' : 'zh' })],
+          [t.restart, restart],
+          [t.mode, () => openModal([t.mode2p, t.modeAi, t.modeOnline].join('\n'), null)],
+        ]);
+      },
+    };
+    const zoneLabels = () => {
+      const t = STRINGS[lang];
+      return { history: t.history, view3d: '3D', view2d: '2D', undo: t.undo, draw: t.draw, resign: t.resign, settings: t.settings };
+    };
+    const zones = Object.fromEntries(Object.keys(PANEL_ZONES).map((name) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'xq-zone';
+      b.id = `zone-${name}`;
+      const box = zoneBox(name);
+      Object.assign(b.style, {
+        left: `${(box.left / 756) * 100}%`, top: `${(box.top / 1344) * 100}%`,
+        width: `${(box.width / 756) * 100}%`, height: `${(box.height / 1344) * 100}%`,
+      });
+      b.addEventListener('click', actions[name]);
+      $('zones').append(b);
+      return [name, b];
+    }));
 
-    // Pointer input is centralized; document-level completion handles releases outside the board.
-    attachBoardPointerInput(boardWrap, document, window, ({ col, row }) => {
+    // Pointer input is centralized; the 3D scene maps screen points to intersections.
+    attachBoardPointerInput(stage, document, window, ({ col, row }) => {
       game.selectAt(col, row);
       render();
-    });
+    }, board.pick);
 
-    document.getElementById('btn-undo').addEventListener('click', () => { game.undo(); render(); });
-    document.getElementById('btn-lang').addEventListener('click', () => { lang = lang === 'vi' ? 'zh' : 'vi'; render(); });
-    document.getElementById('btn-mode').addEventListener('click', () => {
-      const t = STRINGS[lang];
-      openModal([t.mode2p, t.modeAi, t.modeOnline].join('\n'), null);
-    });
-    document.getElementById('btn-restart').addEventListener('click', () => {
-      openModal(STRINGS[lang].confirmRestart, () => { game.reset(); render(); });
-    });
-    document.getElementById('modal-cancel').addEventListener('click', () => modal.classList.remove('is-open'));
-    document.getElementById('modal-ok').addEventListener('click', () => {
-      modal.classList.remove('is-open');
-      modalAction?.();
-    });
+    // Elapsed thinking time per side, counted from the first move while the page is visible.
+    let last = performance.now();
+    let saved = 0;
+    setInterval(() => {
+      const now = performance.now();
+      const delta = Math.min(now - last, 1000);
+      last = now;
+      if (document.visibilityState !== 'visible' || game.isOver() || !game.moveLog.length) return;
+      clock[game.turn] += delta;
+      if (now - saved > 2000) { saved = now; store(CLOCK_KEY, clock); }
+      if (panel.update(panelState())) invalidate();
+    }, 250);
+    window.addEventListener('pagehide', () => store(CLOCK_KEY, clock));
 
+    // Read-only handle for automated visual and functional checks.
+    window.xqDebug = { project: board.project, markerKinds: board.markerKinds, pick: board.pick };
+
+    new ResizeObserver(resize).observe(stage);
+    resize();
     render();
+    app.dataset.ready = 'true';
   </script>
 </body>
 </html>
