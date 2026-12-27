@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## Exec14 — Procedural Audio
+- Web Audio engine (`src/audio/`): move, capture, check, victory and defeat cues plus a pentatonic ambient loop; no audio files.
+- Sound control (top right): master mute, separate music and effects toggles and volumes, saved in `xq_audio_v1`.
+- Rules, save format and existing UI unchanged.
+
 ## Exec13 — Easier easy level
 - Easy no longer searches ahead: near-random moves, notices an available capture only some of the time.
 

@@ -82,3 +82,10 @@ This follow-up adds deployment configuration and documentation only. Gameplay so
 | DEPLOYMENT | NOT TESTED | No target repository confirmed |
 
 Known gaps: repetition / perpetual-check rules are not implemented; pieces cannot be selected by keyboard.
+
+## Exec14 — Audio
+- UNIT TEST PASS: `node --test tests/*.test.mjs` (12/12, includes `audio.test.mjs`).
+- BUILD PASS: single-file bundle (esbuild).
+- BROWSER PASS (headless Chromium): gesture unlock, event cues, mute/volume persistence, tab hide/show, closed-context recovery, missing Web Audio, clean console; offline renders peak below 0.72 (no clipping).
+- SAFARI PASS: NOT TESTED (no iOS device or WebKit build). Listening quality on real speakers: NOT TESTED.
+- Behavior: a mating move plays move/capture then win/lose (no separate check cue); draws are silent; in 2P mode any decisive result plays victory.

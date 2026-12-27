@@ -55,4 +55,19 @@ body { min-height: 100dvh; display: grid; place-items: center; }
 }
 .xq-btn--gold { background: var(--xq-gold); color: #17130F; border-color: var(--xq-champagne); }
 
+/* Compact sound control, top-right of the stage. */
+.xq-audio {
+  position: absolute; top: 1.5%; right: 2.5%; z-index: 5; width: 40px; height: 40px; padding: 8px; border-radius: 50%;
+  border: 1px solid var(--xq-gold); background: rgba(34, 23, 17, 0.86); color: var(--xq-champagne); cursor: pointer;
+}
+.xq-audio svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.xq-audio-off, .xq-audio[data-muted="true"] .xq-audio-on { display: none; }
+.xq-audio[data-muted="true"] .xq-audio-off { display: inline; }
+.xq-audio[data-muted="true"] { opacity: 0.75; }
+.xq-audio:focus-visible { outline: 2px solid var(--xq-champagne); outline-offset: 2px; }
+.xq-audio-row { display: grid; grid-template-columns: 8.5em minmax(0, 1fr) 3em; align-items: center; gap: 8px; }
+.xq-audio-row input { width: 100%; height: 32px; accent-color: var(--xq-gold); }
+.xq-audio-row output { text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
+.xq-audio-row .xq-btn { padding: 0 8px; }
+
 @media (prefers-reduced-motion: reduce) { .xq-smoke { display: none; } }

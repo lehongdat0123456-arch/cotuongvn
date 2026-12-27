@@ -37,6 +37,7 @@ export const STRINGS = Object.freeze({
     confirmDraw: '雙方同意和棋嗎？', confirmResign: '確定要認輸嗎？',
     resignedRed: '綠方認輸 — 白方勝', resignedBlack: '白方認輸 — 綠方勝',
     language: 'Tiếng Việt', mode: '模式', close: '確認',
+    audio: '聲音', music: '音樂', effects: '音效', muteAll: '全部靜音', unmuteAll: '開啟聲音', on: '開', off: '關',
   },
   vi: {
     title: 'NGỰ DỊCH TƯỢNG KỲ',
@@ -76,5 +77,6 @@ export const STRINGS = Object.freeze({
     confirmDraw: 'Hai bên đồng ý hòa?', confirmResign: 'Bạn chắc chắn xin thua?',
     resignedRed: 'Xanh xin thua — Trắng thắng', resignedBlack: 'Trắng xin thua — Xanh thắng',
     language: '中文', mode: 'Chế độ', close: 'Đóng',
+    audio: 'Âm thanh', music: 'Nhạc nền', effects: 'Hiệu ứng', muteAll: 'Tắt tất cả', unmuteAll: 'Bật âm thanh', on: 'Bật', off: 'Tắt',
   },
 });

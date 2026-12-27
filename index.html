@@ -17,6 +17,26 @@
     <div id="zones"></div>
     <div class="xq-banner" id="xq-banner" role="status"></div>
     <p class="xq-sr" id="xq-live" aria-live="polite"></p>
+    <button type="button" class="xq-audio" id="audio-open">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="xq-audio-on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="xq-audio-off" d="m15.5 9.5 5 5m0-5-5 5"/></svg>
+    </button>
+    <div class="xq-modal" id="modal-audio" role="dialog" aria-labelledby="audio-title">
+      <div class="xq-modal-card">
+        <strong id="audio-title"></strong>
+        <button type="button" class="xq-btn" id="audio-mute"></button>
+        <div class="xq-audio-row">
+          <button type="button" class="xq-btn" id="bgm-toggle"></button>
+          <input type="range" id="bgm-volume" min="0" max="100" step="5">
+          <output id="bgm-value"></output>
+        </div>
+        <div class="xq-audio-row">
+          <button type="button" class="xq-btn" id="sfx-toggle"></button>
+          <input type="range" id="sfx-volume" min="0" max="100" step="5">
+          <output id="sfx-value"></output>
+        </div>
+        <div class="xq-modal-actions"><button type="button" class="xq-btn xq-btn--gold" id="audio-close"></button></div>
+      </div>
+    </div>
 
     <div class="xq-modal" id="modal-confirm">
       <div class="xq-modal-card">
@@ -40,6 +60,9 @@
     import { loadImage, palaceEnvironment } from './src/render/sceneKit.js';
     import { createBoardScene } from './src/render/scene3d.js';
     import { createPanelScene, zoneBox, PANEL_ZONES } from './src/render/panel3d.js';
+
+    import { getSoundManager } from './src/audio/soundManager.js';
+    import { announce } from './src/audio/gameCues.js';
 
     const ASSETS = { plate: './assets/royal/plate.jpg', atlas: './assets/royal/board-ref.jpg', font: './assets/royal/kai.woff2' };
     const createBotWorker = () => new Worker('./src/ai/worker.js', { type: 'module' });
@@ -93,6 +116,37 @@
       modal.classList.remove('is-open');
       modalAction?.();
     });
+
+    // ---- audio ----
+    const sound = getSoundManager();
+    const humanSide = () => (mode === 'ai' ? 'red' : null);
+    function renderAudio() {
+      const t = STRINGS[lang];
+      const s = sound.getSettings();
+      $('audio-open').setAttribute('aria-label', t.audio);
+      $('audio-open').dataset.muted = String(s.muted);
+      $('audio-title').textContent = t.audio;
+      $('audio-mute').textContent = s.muted ? t.unmuteAll : t.muteAll;
+      $('audio-mute').setAttribute('aria-pressed', String(s.muted));
+      for (const [key, label, off] of [['bgm', t.music, s.bgmMuted], ['sfx', t.effects, s.sfxMuted]]) {
+        $(`${key}-toggle`).textContent = `${label}: ${off ? t.off : t.on}`;
+        $(`${key}-toggle`).setAttribute('aria-pressed', String(!off));
+        $(`${key}-volume`).value = Math.round(s[key] * 100);
+        $(`${key}-volume`).setAttribute('aria-label', `${label} volume`);
+        $(`${key}-value`).textContent = `${Math.round(s[key] * 100)}%`;
+      }
+      $('audio-close').textContent = t.close;
+    }
+    const audioPanel = $('modal-audio');
+    const after = (run) => () => { run(); renderAudio(); };
+    $('audio-open').addEventListener('click', () => { renderAudio(); audioPanel.classList.add('is-open'); });
+    $('audio-close').addEventListener('click', () => audioPanel.classList.remove('is-open'));
+    audioPanel.addEventListener('click', (e) => { if (e.target === audioPanel) audioPanel.classList.remove('is-open'); });
+    $('audio-mute').addEventListener('click', after(() => sound.toggleMute()));
+    $('bgm-toggle').addEventListener('click', after(() => sound.toggleBgm()));
+    $('sfx-toggle').addEventListener('click', after(() => sound.toggleSfx()));
+    $('bgm-volume').addEventListener('input', (e) => after(() => sound.setBgmVolume(e.target.value / 100))());
+    $('sfx-volume').addEventListener('input', (e) => after(() => sound.setSfxVolume(e.target.value / 100))());
 
     // ---- assets and scenes ----
     $('plate').src = ASSETS.plate;
@@ -196,6 +250,7 @@
       banner.classList.toggle('is-visible', Boolean(status));
       $('xq-live').textContent = status || (game.turn === 'red' ? t.turnRed : t.turnBlack);
       for (const [name, label] of Object.entries(zoneLabels())) zones[name].setAttribute('aria-label', label);
+      renderAudio();
       invalidate();
       askBot();
     }
@@ -234,7 +289,7 @@
           if (data.id !== request) return;
           thinking = false;
           if (!data.move || !botTurn()) return;
-          game.move(data.move.from.col, data.move.from.row, data.move.to.col, data.move.to.row);
+          announce(sound, game.move(data.move.from.col, data.move.from.row, data.move.to.col, data.move.to.row), humanSide());
           render();
         }, Math.max(0, 500 - (performance.now() - started)));
       };
@@ -244,6 +299,7 @@
 
     function newGame(nextMode, nextLevel = level) {
       stopBot();
+      sound.stopSfx();
       modeChosen = true;
       mode = nextMode;
       level = nextLevel;
@@ -277,6 +333,12 @@
       store(PREF_KEY, { lang, view, mode: modeChosen ? mode : undefined, level });
       render();
     };
+    // Draw and resignation end the game without a move.
+    const finish = (run) => {
+      if (!run()) return;
+      announce(sound, { ok: true, status: game.status, winner: game.winner }, humanSide());
+      render();
+    };
     const actions = {
       history() {
         const t = STRINGS[lang];
@@ -287,6 +349,7 @@
       view2d: () => setPref({ view: '2d' }),
       undo() {
         stopBot();
+        sound.stopSfx();
         game.undo();
         // Against the bot, step back to the player's own turn.
         while (mode === 'ai' && game.turn === 'black' && game.undo());
@@ -295,13 +358,13 @@
       draw() {
         if (game.isOver() || botTurn()) return;
         const t = STRINGS[lang];
-        if (mode !== 'ai') openModal(t.confirmDraw, () => { game.agreeDraw(); render(); });
+        if (mode !== 'ai') openModal(t.confirmDraw, () => finish(() => game.agreeDraw()));
         // The bot accepts only when it is not ahead on material.
-        else if (evaluate(encode(game.board)) >= 0) openModal(t.confirmDrawBot, () => { game.agreeDraw(); render(); });
+        else if (evaluate(encode(game.board)) >= 0) openModal(t.confirmDrawBot, () => finish(() => game.agreeDraw()));
         else openModal(t.drawRefused, null);
       },
       resign() {
-        if (!game.isOver() && !botTurn()) openModal(STRINGS[lang].confirmResign, () => { game.resign(); render(); });
+        if (!game.isOver() && !botTurn()) openModal(STRINGS[lang].confirmResign, () => finish(() => game.resign()));
       },
       settings() {
         const t = STRINGS[lang];
@@ -335,7 +398,7 @@
     // Pointer input is centralized; the 3D scene maps screen points to intersections.
     attachBoardPointerInput(stage, document, window, ({ col, row }) => {
       if (botTurn()) return;
-      game.selectAt(col, row);
+      announce(sound, game.selectAt(col, row), humanSide());
       render();
     }, board.pick);
 
@@ -354,7 +417,7 @@
     window.addEventListener('pagehide', () => store(CLOCK_KEY, clock));
 
     // Read-only handle for automated visual and functional checks.
-    window.xqDebug = { project: board.project, markerKinds: board.markerKinds, pick: board.pick };
+    window.xqDebug = { project: board.project, markerKinds: board.markerKinds, pick: board.pick, audio: sound.inspect };
 
     // Phones may drop the GPU context in the background; the game is saved, so reload.
     $('scene').addEventListener('webglcontextrestored', () => location.reload());

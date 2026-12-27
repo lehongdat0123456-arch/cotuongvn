@@ -39,3 +39,6 @@ Chạm hoặc nhấp vào quân đang tới lượt, sau đó chạm/nhấp vào
 ## Giới hạn đã biết
 
 Bản này hỗ trợ chơi local 2 người. AI và chơi trực tuyến chưa được triển khai. Kiểm thử Chromium giả lập không thay thế kiểm thử Safari trên iPhone thật.
+
+## Audio
+`getSoundManager()` in `src/audio/soundManager.js`: `playMove/Capture/Check/Win/Lose`, `toggleMute/Sfx/Bgm`, `setSfxVolume/BgmVolume(0..1)`, `loadSample(name, url)` to swap a procedural cue for an MP3/WAV. Game events map to cues in `src/audio/gameCues.js`.
