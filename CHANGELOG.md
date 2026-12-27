@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## Exec13 — Easier easy level
+- Easy no longer searches ahead: near-random moves, notices an available capture only some of the time.
+
 ## Exec12 — Complete rules and bot
 - Threefold repetition (perpetual check loses; simplified perpetual chase loses; otherwise draw), 60-move rule, no-attacker draw.
 - Bot with three levels (alpha-beta in a Web Worker); the player is White, the bot is Green.

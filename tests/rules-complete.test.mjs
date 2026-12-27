@@ -86,8 +86,8 @@ assert.deepEqual([1, 2, 3, 4].map((d) => perft(start, 1, d)), [44, 1920, 79666, 
   assert.equal(adjudicate([], quiet.slice(1), createInitialBoard(), 'red'), null);
 }
 
-// Bot: finds mate in one, takes a free rook, always answers with a legal move.
-for (const level of ['easy', 'medium', 'hard']) {
+// Medium and hard find mate in one and take a free rook; easy only promises legal moves.
+for (const level of ['medium', 'hard']) {
   const mate = make([[4, 0, 'black', 'general'], [3, 1, 'red', 'rook'], [5, 1, 'red', 'rook'], [4, 2, 'red', 'rook'], [8, 0, 'red', 'rook'], [4, 9, 'red', 'general']]);
   const move = chooseMove(mate, level);
   assert.equal(mate.move(move.from.col, move.from.row, move.to.col, move.to.row).status, 'checkmate', level);
@@ -104,5 +104,25 @@ for (const level of ['easy', 'medium', 'hard']) {
   assert.deepEqual(opening.board, before, 'bot does not mutate the game');
   assert.equal(opening.move(reply.from.col, reply.from.row, reply.to.col, reply.to.row).ok, true, level);
   console.log(level, 'depth', reply.depth);
+}
+// Easy: legal over long games, and it takes a free rook only some of the time.
+{
+  let seed = 11;
+  const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const free = make([[3, 0, 'black', 'general'], [0, 2, 'black', 'rook'], [0, 6, 'red', 'rook'], [5, 9, 'red', 'general'], [8, 3, 'black', 'pawn']], 'black');
+  let taken = 0;
+  for (let i = 0; i < 300; i++) {
+    const { to } = chooseMove(free, 'easy', random);
+    if (to.col === 0 && to.row === 6) taken++;
+  }
+  assert.ok(taken > 60 && taken < 210, `free rook taken ${taken}/300`);
+
+  const game = new XiangqiGame();
+  game.save = () => {};
+  for (let ply = 0; ply < 120 && !game.isOver(); ply++) {
+    const { from, to } = chooseMove(game, 'easy', random);
+    assert.equal(game.move(from.col, from.row, to.col, to.row).ok, true);
+  }
+  console.log('easy takes a free rook', taken, 'of 300');
 }
 console.log('RULES_COMPLETE_TEST_SUITE_COMPLETE');
