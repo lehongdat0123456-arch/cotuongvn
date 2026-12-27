@@ -57,6 +57,24 @@ export function canvas(w, h, draw) {
   return el;
 }
 
+/** Blur by resampling: canvas `filter` is not available in iOS Safari. */
+export function soften(source, factor) {
+  let current = source;
+  const sizes = [];
+  for (let f = 2; f < factor; f *= 2) sizes.push(f);
+  sizes.push(factor);
+  for (let i = sizes.length - 2; i >= 0; i--) sizes.push(sizes[i]);
+  sizes.push(1);
+  for (const f of sizes) {
+    const input = current;
+    current = canvas(Math.max(1, Math.round(source.width / f)), Math.max(1, Math.round(source.height / f)), (g, w, h) => {
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(input, 0, 0, w, h);
+    });
+  }
+  return current;
+}
+
 export function texture(source, color = true) {
   const t = new THREE.CanvasTexture(source);
   if (color) t.colorSpace = THREE.SRGBColorSpace;

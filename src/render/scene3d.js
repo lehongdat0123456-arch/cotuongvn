@@ -2,7 +2,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { STAR_MARKERS, findGeneral, getLegalMoves } from '../engine/rules.js';
 import { pieceName } from '../engine/notation.js';
-import { CAM, KAI, REF, referenceCamera, onY, onZ, canvas, texture, woodCanvas } from './sceneKit.js';
+import { CAM, KAI, REF, referenceCamera, onY, onZ, canvas, texture, woodCanvas, soften } from './sceneKit.js';
 
 const R = 0.405; // piece radius, in file spacings
 const H = 0.3; // piece thickness
@@ -89,7 +89,6 @@ function pieceTopMaterial(side, type) {
   const bump = canvas(256, 256, (g) => {
     g.fillStyle = '#fff';
     g.fillRect(0, 0, 256, 256);
-    g.filter = 'blur(2px)';
     glyph(g, '#000', 0);
   });
   return new THREE.MeshPhysicalMaterial({
@@ -97,7 +96,7 @@ function pieceTopMaterial(side, type) {
     emissive: 0xffffff,
     emissiveMap: texture(glow),
     emissiveIntensity: 0.55,
-    bumpMap: texture(bump, false),
+    bumpMap: texture(soften(bump, 2), false),
     bumpScale: 2.5,
     roughness: 0.4,
     clearcoat: 0.45,
@@ -255,8 +254,7 @@ export function createBoardScene({ atlas, environment }) {
   }), false);
 
   // Soft mirror image of a disc on the lacquer, falling toward the viewer.
-  const reflection = texture(canvas(128, 128, (g) => {
-    g.filter = 'blur(5px)';
+  const reflectionArt = canvas(128, 128, (g) => {
     const body = g.createLinearGradient(0, 40, 0, 124);
     body.addColorStop(0, 'rgba(10,0,0,0.85)');
     body.addColorStop(1, 'rgba(10,0,0,0)');
@@ -269,8 +267,8 @@ export function createBoardScene({ atlas, environment }) {
     g.beginPath();
     g.arc(64, 60, 46, 0.25 * Math.PI, 0.75 * Math.PI);
     g.stroke();
-  }));
-  const reflectionMaterial = new THREE.MeshBasicMaterial({ map: reflection, transparent: true, depthWrite: false });
+  });
+  const reflectionMaterial = new THREE.MeshBasicMaterial({ map: texture(soften(reflectionArt, 6)), transparent: true, depthWrite: false });
   const reflectionGeo = new THREE.PlaneGeometry(1, 1.15);
   reflectionGeo.rotateX(-Math.PI / 2);
   reflectionGeo.translate(0, 0.018, 0.36);
@@ -347,7 +345,6 @@ export function createBoardScene({ atlas, environment }) {
         }
       }
     }
-    if (game.lastCapture) captureCross(toWorld(game.lastCapture.col, game.lastCapture.row));
     if (game.status === 'check' || game.status === 'checkmate') {
       const g = findGeneral(game.board, game.turn);
       if (g) {

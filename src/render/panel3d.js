@@ -1,6 +1,6 @@
 // Free-standing wooden score panel: its own scene and fixed camera, so the 3D/2D switch never moves it.
 import * as THREE from '../vendor/three.module.min.js';
-import { CAM, KAI, referenceCamera, canvas, texture, woodCanvas } from './sceneKit.js';
+import { CAM, KAI, referenceCamera, canvas, texture, woodCanvas, soften } from './sceneKit.js';
 
 const W = 196; // panel units
 const H = 496;
@@ -195,11 +195,10 @@ export function createPanelScene({ environment }) {
 
   // contact shadow cast onto the table
   const shade = canvas(256, 64, (g) => {
-    g.filter = 'blur(9px)';
     g.fillStyle = 'rgba(0,0,0,0.75)';
     g.fillRect(24, 20, 208, 22);
   });
-  root.add(gridMesh(34, H - 26, W + 30, H + 22, DEPTH + 0.4, new THREE.MeshBasicMaterial({ map: texture(shade), transparent: true, depthWrite: false })));
+  root.add(gridMesh(34, H - 26, W + 30, H + 22, DEPTH + 0.4, new THREE.MeshBasicMaterial({ map: texture(soften(shade, 8)), transparent: true, depthWrite: false })));
 
   const frameWood = new THREE.MeshPhysicalMaterial({
     map: texture(woodCanvas(256, 256, '#2c130d', '#100503', '#46211a', 160)), roughness: 0.35, clearcoat: 0.7, clearcoatRoughness: 0.25, envMapIntensity: 0.7,

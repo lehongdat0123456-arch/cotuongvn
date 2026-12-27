@@ -4,6 +4,9 @@
 - Three.js 0.160.0 board, pieces and score panel matched to the supplied 9:16 reference; 3D (53.5°) and 2D views.
 - Background plate and board ornaments derived from the reference image; LXGW WenKai glyph subset (OFL).
 - Draw agreement, resignation, per-side elapsed clocks, standard move notation.
+- Removed the watermark from the background plate.
+- iOS Safari: blur no longer relies on canvas `filter`; reload on restored GPU context.
+- Capture cross marks only currently capturable pieces; stale clocks reset on an empty game.
 - White/Green side names; default language is Chinese, Vietnamese via Settings.
 
 ## Exec10 — Save/Load and History Fixes

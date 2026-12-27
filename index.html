@@ -61,6 +61,7 @@
     const clock = stored(CLOCK_KEY, { red: 0, black: 0 });
     const game = new XiangqiGame();
     game.load();
+    if (!game.moveLog.length) clock.red = clock.black = 0;
 
     // ---- in-page dialog (native alert() is blocked in embedded previews) ----
     let modalAction = null;
@@ -265,6 +266,9 @@
 
     // Read-only handle for automated visual and functional checks.
     window.xqDebug = { project: board.project, markerKinds: board.markerKinds, pick: board.pick };
+
+    // Phones may drop the GPU context in the background; the game is saved, so reload.
+    $('scene').addEventListener('webglcontextrestored', () => location.reload());
 
     new ResizeObserver(resize).observe(stage);
     resize();
