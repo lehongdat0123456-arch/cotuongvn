@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## Exec12 — Complete rules and bot
+- Threefold repetition (perpetual check loses; simplified perpetual chase loses; otherwise draw), 60-move rule, no-attacker draw.
+- Bot with three levels (alpha-beta in a Web Worker); the player is White, the bot is Green.
+- Mode chooser on first run and in Settings; rules dialog.
+- Move generation verified against Xiangqi perft depths 1-4 (44, 1920, 79666, 3290240).
+
 ## Exec11 — Royal Oriental 3D interface
 - Three.js 0.160.0 board, pieces and score panel matched to the supplied 9:16 reference; 3D (53.5°) and 2D views.
 - Background plate and board ornaments derived from the reference image; LXGW WenKai glyph subset (OFL).

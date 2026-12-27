@@ -35,12 +35,14 @@
     import { STRINGS } from './src/i18n/strings.js';
     import { XiangqiGame } from './src/engine/gameState.js';
     import { moveList } from './src/engine/notation.js';
+    import { encode, evaluate } from './src/ai/search.js';
     import { attachBoardPointerInput } from './src/ui/pointerInput.js';
     import { loadImage, palaceEnvironment } from './src/render/sceneKit.js';
     import { createBoardScene } from './src/render/scene3d.js';
     import { createPanelScene, zoneBox, PANEL_ZONES } from './src/render/panel3d.js';
 
     const ASSETS = { plate: './assets/royal/plate.jpg', atlas: './assets/royal/board-ref.jpg', font: './assets/royal/kai.woff2' };
+    const createBotWorker = () => new Worker('./src/ai/worker.js', { type: 'module' });
     const CLOCK_KEY = 'xq_royal_clock_v1';
     const PREF_KEY = 'xq_royal_prefs_v1';
 
@@ -58,6 +60,10 @@
     const prefs = stored(PREF_KEY, { lang: 'zh', view: '3d' });
     let lang = prefs.lang === 'vi' ? 'vi' : 'zh';
     let view = prefs.view === '2d' ? '2d' : '3d';
+    // In bot mode the human plays White (moves first) and the bot plays Green.
+    let mode = prefs.mode === 'ai' ? 'ai' : '2p';
+    let level = ['easy', 'medium', 'hard'].includes(prefs.level) ? prefs.level : 'medium';
+    let modeChosen = Boolean(prefs.mode);
     const clock = stored(CLOCK_KEY, { red: 0, black: 0 });
     const game = new XiangqiGame();
     game.load();
@@ -148,6 +154,11 @@
       if (game.status === 'stalemate_loss') return red ? t.stalemateRed : t.stalemateBlack;
       if (game.status === 'resigned') return red ? t.resignedRed : t.resignedBlack;
       if (game.status === 'draw') return t.drawAlert;
+      if (game.status === 'draw_repetition') return t.drawRepetition;
+      if (game.status === 'draw_limit') return t.drawLimit;
+      if (game.status === 'draw_material') return t.drawMaterial;
+      if (game.status === 'perpetual_check') return red ? t.perpetualCheckRed : t.perpetualCheckBlack;
+      if (game.status === 'perpetual_chase') return red ? t.perpetualChaseRed : t.perpetualChaseBlack;
       return '';
     }
 
@@ -162,8 +173,8 @@
       const t = STRINGS[lang];
       return {
         lang, view, turn: game.turn, over: game.isOver(),
-        redName: t.red, blackName: t.black, redTime: time(clock.red), blackTime: time(clock.black),
-        pill: game.turn === 'red' ? t.turnShortRed : t.turnShortBlack,
+        redName: t.red, blackName: mode === 'ai' ? t.botName : t.black, redTime: time(clock.red), blackTime: time(clock.black),
+        pill: botTurn() ? t.thinking : game.turn === 'red' ? t.turnShortRed : t.turnShortBlack,
         historyTitle: lang === 'zh' ? '棋譜' : t.history, noMoves: t.noMoves,
         rows: historyRows().slice(-10),
         undo: t.undoShort, draw: t.draw, resign: t.resign,
@@ -176,6 +187,7 @@
       app.dataset.view = view;
       app.dataset.turn = game.turn;
       app.dataset.status = game.status;
+      app.dataset.mode = mode;
       board.setView(view);
       board.sync(game);
       panel.update(panelState());
@@ -185,20 +197,84 @@
       $('xq-live').textContent = status || (game.turn === 'red' ? t.turnRed : t.turnBlack);
       for (const [name, label] of Object.entries(zoneLabels())) zones[name].setAttribute('aria-label', label);
       invalidate();
+      askBot();
+    }
+
+    // ---- bot (runs in a worker so the page stays responsive) ----
+    let worker = null;
+    let request = 0;
+    let thinking = false;
+    const botTurn = () => mode === 'ai' && game.turn === 'black' && !game.isOver();
+
+    function stopBot() {
+      request++;
+      thinking = false;
+      worker?.terminate();
+      worker = null;
+    }
+    function askBot() {
+      if (!botTurn() || thinking) return;
+      thinking = true;
+      const id = ++request;
+      const started = performance.now();
+      const failed = () => {
+        stopBot();
+        openModal(STRINGS[lang].botError, null);
+      };
+      try {
+        worker ||= createBotWorker();
+      } catch (_) {
+        failed();
+        return;
+      }
+      worker.onerror = failed;
+      worker.onmessage = ({ data }) => {
+        // Keep a short pause so the reply is readable.
+        setTimeout(() => {
+          if (data.id !== request) return;
+          thinking = false;
+          if (!data.move || !botTurn()) return;
+          game.move(data.move.from.col, data.move.from.row, data.move.to.col, data.move.to.row);
+          render();
+        }, Math.max(0, 500 - (performance.now() - started)));
+      };
+      const { board: cells, turn, history, moveLog } = game;
+      worker.postMessage({ id, level, state: { board: cells, turn, history, moveLog } });
+    }
+
+    function newGame(nextMode, nextLevel = level) {
+      stopBot();
+      modeChosen = true;
+      mode = nextMode;
+      level = nextLevel;
+      store(PREF_KEY, { lang, view, mode, level });
+      game.reset();
+      clock.red = clock.black = 0;
+      store(CLOCK_KEY, clock);
+      render();
+    }
+    function chooseMode(first = false) {
+      const t = STRINGS[lang];
+      const both = (key) => (first ? `${STRINGS.vi[key]} · ${STRINGS.zh[key]}` : t[key]);
+      const pick = (nextMode, nextLevel) => () => {
+        if (game.moveLog.length) openModal(t.confirmNewGame, () => newGame(nextMode, nextLevel));
+        else newGame(nextMode, nextLevel);
+      };
+      openModal(both('chooseMode'), null, [
+        [both('mode2p'), pick('2p', level)],
+        [both('botEasy'), pick('ai', 'easy')],
+        [both('botMedium'), pick('ai', 'medium')],
+        [both('botHard'), pick('ai', 'hard')],
+      ]);
     }
 
     // ---- panel controls ----
     function restart() {
-      openModal(STRINGS[lang].confirmRestart, () => {
-        game.reset();
-        clock.red = clock.black = 0;
-        store(CLOCK_KEY, clock);
-        render();
-      });
+      openModal(STRINGS[lang].confirmRestart, () => newGame(mode));
     }
     const setPref = (next) => {
       ({ lang = lang, view = view } = next);
-      store(PREF_KEY, { lang, view });
+      store(PREF_KEY, { lang, view, mode: modeChosen ? mode : undefined, level });
       render();
     };
     const actions = {
@@ -209,19 +285,31 @@
       },
       view3d: () => setPref({ view: '3d' }),
       view2d: () => setPref({ view: '2d' }),
-      undo: () => { game.undo(); render(); },
+      undo() {
+        stopBot();
+        game.undo();
+        // Against the bot, step back to the player's own turn.
+        while (mode === 'ai' && game.turn === 'black' && game.undo());
+        render();
+      },
       draw() {
-        if (!game.isOver()) openModal(STRINGS[lang].confirmDraw, () => { game.agreeDraw(); render(); });
+        if (game.isOver() || botTurn()) return;
+        const t = STRINGS[lang];
+        if (mode !== 'ai') openModal(t.confirmDraw, () => { game.agreeDraw(); render(); });
+        // The bot accepts only when it is not ahead on material.
+        else if (evaluate(encode(game.board)) >= 0) openModal(t.confirmDrawBot, () => { game.agreeDraw(); render(); });
+        else openModal(t.drawRefused, null);
       },
       resign() {
-        if (!game.isOver()) openModal(STRINGS[lang].confirmResign, () => { game.resign(); render(); });
+        if (!game.isOver() && !botTurn()) openModal(STRINGS[lang].confirmResign, () => { game.resign(); render(); });
       },
       settings() {
         const t = STRINGS[lang];
         openModal(t.settings, null, [
           [t.language, () => setPref({ lang: lang === 'zh' ? 'vi' : 'zh' })],
           [t.restart, restart],
-          [t.mode, () => openModal([t.mode2p, t.modeAi, t.modeOnline].join('\n'), null)],
+          [t.mode, () => chooseMode()],
+          [t.rulesTitle, () => openModal(`${t.rulesTitle}\n\n${t.rulesText}`, null)],
         ]);
       },
     };
@@ -246,6 +334,7 @@
 
     // Pointer input is centralized; the 3D scene maps screen points to intersections.
     attachBoardPointerInput(stage, document, window, ({ col, row }) => {
+      if (botTurn()) return;
       game.selectAt(col, row);
       render();
     }, board.pick);
@@ -274,6 +363,7 @@
     resize();
     render();
     app.dataset.ready = 'true';
+    if (!modeChosen && !game.moveLog.length) chooseMode(true);
   </script>
 </body>
 </html>

@@ -1,4 +1,5 @@
 import { createInitialBoard, cloneBoard, getLegalMoves, isInCheck, hasAnyLegalMove } from './rules.js';
+import { adjudicate } from './adjudicate.js';
 
 const STORAGE_KEY = 'xq_royal_2p_save_v1';
 
@@ -48,7 +49,8 @@ function replayHistory(moveLog, board, turn) {
 }
 
 
-const OVER = ['checkmate', 'stalemate_loss', 'draw', 'resigned'];
+const OVER = ['checkmate', 'stalemate_loss', 'draw', 'resigned',
+  'draw_repetition', 'draw_limit', 'draw_material', 'perpetual_check', 'perpetual_chase'];
 
 export class XiangqiGame {
   constructor() {
@@ -64,7 +66,7 @@ export class XiangqiGame {
     this.lastMove = null;
     this.history = [];
     this.moveLog = [];
-    this.status = 'playing'; // playing | check | checkmate | stalemate_loss
+    this.status = 'playing'; // 'playing', 'check' or one of OVER
     this.winner = null;
     this.captured = { red: [], black: [] };
     this.lastCapture = null;
@@ -131,6 +133,8 @@ export class XiangqiGame {
     }
 
     this.turn = nextTurn;
+    const ruling = nextHasMoves && adjudicate(this.history, this.moveLog, this.board, nextTurn);
+    if (ruling) ({ status: this.status, winner: this.winner } = ruling);
     this.save();
     return { ok: true, action: 'move', captured: target, status: this.status, winner: this.winner };
   }
